@@ -83,6 +83,13 @@ class TestAbstention:
         policy = AbstentionPolicy(AbstentionConfig(min_rerank_score=0.3, min_dense_score=0.5))
         assert policy.pre_check(signals, 3) == expected
 
+    def test_threshold_is_none_for_unknown_or_missing_sources(self) -> None:
+        policy = AbstentionPolicy(AbstentionConfig(min_rerank_score=0.3, min_dense_score=0.5))
+        assert policy.threshold("rerank") == 0.3
+        assert policy.threshold("dense") == 0.5
+        assert policy.threshold("bm25") is None
+        assert policy.threshold(None) is None
+
     def test_no_results(self) -> None:
         assert AbstentionPolicy(AbstentionConfig()).pre_check({"rerank": 1.0}, 0) == NO_RESULTS
 
@@ -168,6 +175,15 @@ class TestGenerator:
             out.text == ABSTAIN_TEXT and out.abstain_reason == NO_CITATIONS and out.citations == []
         )
         assert out.raw_text == "Probably eight years."
+
+    async def test_stream_without_a_final_completion_is_an_error(self) -> None:
+        class TruncatedLLM(ScriptedLLM):
+            async def stream(self, *, system: str, prompt: str, max_tokens: int):  # type: ignore[no-untyped-def]
+                yield TextDelta("partial ")
+
+        gen = AnswerGenerator(TruncatedLLM("x"), AbstentionPolicy(AbstentionConfig()), 100)
+        with pytest.raises(RuntimeError, match="without a final completion"):
+            await self._run(gen)
 
     async def test_refusal(self) -> None:
         _, out = await self._run(self._gen("", stop="refusal"))
