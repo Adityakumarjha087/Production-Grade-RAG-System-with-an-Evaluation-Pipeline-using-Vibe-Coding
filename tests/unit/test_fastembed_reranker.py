@@ -4,6 +4,8 @@ from __future__ import annotations
 
 import math
 
+import pytest
+
 from ragsys.retrieval.reranker import FastEmbedReranker, sigmoid
 from tests.unit.test_retrieval import sc
 
@@ -46,3 +48,34 @@ def test_sigmoid_is_safe_for_extreme_logits() -> None:
     assert sigmoid(-1000.0) == 0.0
     assert sigmoid(1000.0) == 1.0
     assert math.isclose(sigmoid(2.0) + sigmoid(-2.0), 1.0)
+
+
+def test_warmup_scores_a_dummy_pair_to_load_the_model() -> None:
+    calls: list[tuple[str, list[str]]] = []
+
+    class WarmupModel:
+        def rerank(self, query: str, texts: list[str]) -> list[float]:
+            calls.append((query, texts))
+            return [0.0]
+
+    reranker = FastEmbedReranker("stub-model")
+    reranker._model = WarmupModel()  # type: ignore[assignment]
+    reranker.warmup()
+    assert calls == [("warmup", ["warmup"])]
+
+
+def test_model_is_built_once_with_the_configured_name(monkeypatch: pytest.MonkeyPatch) -> None:
+    import fastembed.rerank.cross_encoder as module
+
+    built: list[str] = []
+
+    class FakeEncoder(StubModel):
+        def __init__(self, model_name: str) -> None:
+            super().__init__([1.0])
+            built.append(model_name)
+
+    monkeypatch.setattr(module, "TextCrossEncoder", FakeEncoder)
+    reranker = FastEmbedReranker("my-model")
+    reranker.rerank("q", [sc("a", text="A")])
+    reranker.rerank("q", [sc("a", text="A")])
+    assert built == ["my-model"]
