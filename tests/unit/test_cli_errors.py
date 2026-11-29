@@ -114,3 +114,25 @@ def test_review_approves_a_pending_item_and_saves_it(
     assert result.exit_code == 0, result.output
     assert "How long are KYC records kept?" in result.output
     assert [i.status for i in load_testset(tmp_path / "testset.jsonl")] == [ReviewStatus.APPROVED]
+
+
+def test_sample_data_writes_pdfs_and_an_approved_testset(tmp_path: Path) -> None:
+    cfg = config_file(tmp_path)
+    out = tmp_path / "raw"
+    result = runner.invoke(app, ["sample-data", "--config", str(cfg), "--out", str(out)])
+    assert result.exit_code == 0, result.output
+    assert list(out.glob("*.pdf"))
+    assert f"wrote {len(list(out.glob('*.pdf')))} sample PDFs" in result.output
+    items = load_testset(tmp_path / "testset.jsonl")
+    assert items and all(i.status == ReviewStatus.APPROVED for i in items)
+
+
+def test_sample_data_can_skip_the_testset(tmp_path: Path) -> None:
+    cfg = config_file(tmp_path)
+    out = tmp_path / "raw"
+    result = runner.invoke(
+        app, ["sample-data", "--config", str(cfg), "--out", str(out), "--no-with-testset"]
+    )
+    assert result.exit_code == 0, result.output
+    assert list(out.glob("*.pdf"))
+    assert not (tmp_path / "testset.jsonl").exists()
