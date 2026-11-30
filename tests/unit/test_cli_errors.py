@@ -136,3 +136,46 @@ def test_sample_data_can_skip_the_testset(tmp_path: Path) -> None:
     assert result.exit_code == 0, result.output
     assert list(out.glob("*.pdf"))
     assert not (tmp_path / "testset.jsonl").exists()
+
+
+def test_serve_starts_uvicorn_with_the_app_factory(monkeypatch) -> None:
+    import uvicorn
+
+    calls: list[tuple[tuple, dict]] = []
+    monkeypatch.setattr(uvicorn, "run", lambda *a, **kw: calls.append((a, kw)))
+    result = runner.invoke(app, ["serve", "--host", "127.0.0.1", "--port", "9001"])
+    assert result.exit_code == 0
+    assert calls == [
+        (
+            ("ragsys.api.app:app_factory",),
+            {
+                "factory": True,
+                "host": "127.0.0.1",
+                "port": 9001,
+                "reload": False,
+                "log_config": None,
+            },
+        )
+    ]
+
+
+def test_fetch_sebi_passes_options_and_prints_the_counts(monkeypatch, tmp_path: Path) -> None:
+    from ragsys.devtools import sebi_fetch
+
+    seen: dict = {}
+
+    class FakeFetcher:
+        def __init__(self, out: Path, delay: float) -> None:
+            seen["out"], seen["delay"] = out, delay
+
+        def run(self, limit: int) -> dict[str, int]:
+            seen["limit"] = limit
+            return {"downloaded": 2, "failed": 0}
+
+    monkeypatch.setattr(sebi_fetch, "SebiFetcher", FakeFetcher)
+    out = tmp_path / "sebi"
+    result = runner.invoke(app, ["fetch-sebi", "--limit", "2", "--out", str(out), "--delay", "0.5"])
+    assert result.exit_code == 0, result.output
+    assert seen == {"out": out, "delay": 0.5, "limit": 2}
+    assert "{'downloaded': 2, 'failed': 0}" in result.output
+    assert str(out) in result.output
