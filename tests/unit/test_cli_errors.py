@@ -179,3 +179,13 @@ def test_fetch_sebi_passes_options_and_prints_the_counts(monkeypatch, tmp_path: 
     assert seen == {"out": out, "delay": 0.5, "limit": 2}
     assert "{'downloaded': 2, 'failed': 0}" in result.output
     assert str(out) in result.output
+
+
+def test_top_level_help_lists_every_command() -> None:
+    result = runner.invoke(app, ["--help"])
+    assert result.exit_code == 0
+    for command in ("ingest", "query", "eval", "serve", "fetch-sebi", "sample-data", "testset"):
+        assert command in result.output
+    # the overview in the module docstring names the commands that are easy to miss
+    assert "ragsys fetch-sebi" in result.output
+    assert "ragsys testset from-specs" in result.output

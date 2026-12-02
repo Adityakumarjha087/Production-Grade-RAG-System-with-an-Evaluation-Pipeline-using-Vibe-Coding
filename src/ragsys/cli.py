@@ -2,7 +2,9 @@
 
 ragsys ingest            parse + chunk + index (one or all strategies)
 ragsys query "..."       ask a question from the terminal
+ragsys fetch-sebi        download recent public SEBI circulars (resumable)
 ragsys testset generate  LLM-generate pending Q/A items
+ragsys testset from-specs build approved items from a hand-written spec file
 ragsys testset review    approve / edit / reject items interactively
 ragsys eval              run the experiment matrix -> comparison table
 ragsys serve             start the API
