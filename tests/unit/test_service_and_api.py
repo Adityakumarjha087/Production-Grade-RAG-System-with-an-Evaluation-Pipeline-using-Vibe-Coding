@@ -226,3 +226,31 @@ class TestAPI:
         events = sse_events(resp.text)
         assert [k for k, _ in events] == ["sources", "error"]
         assert events[-1][1]["request_id"] == "s1"
+
+
+class TestShutdown:
+    def test_shutdown_flushes_the_tracer_and_closes_the_cache(self, qdrant, sample_docs) -> None:
+        events: list[str] = []
+
+        class FlushingTracer(RecordingTracer):
+            def flush(self) -> None:
+                events.append("flush")
+
+        class ClosableCache:
+            async def get(self, key: str) -> None:
+                return None
+
+            async def set(self, key: str, answer: Any, ttl_seconds: int) -> None:
+                return None
+
+            async def ping(self) -> bool:
+                return True
+
+            async def close(self) -> None:
+                events.append("close")
+
+        comps = build(qdrant, sample_docs, tracer=FlushingTracer(), cache=ClosableCache())
+        with TestClient(create_app(comps, Settings(_env_file=None))) as client:  # type: ignore[call-arg]
+            assert client.get("/healthz").status_code == 200
+            assert events == []  # nothing is released while the app is serving
+        assert events == ["flush", "close"]
