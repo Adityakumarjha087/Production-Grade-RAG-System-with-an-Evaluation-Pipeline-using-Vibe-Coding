@@ -189,3 +189,41 @@ def test_top_level_help_lists_every_command() -> None:
     # the overview in the module docstring names the commands that are easy to miss
     assert "ragsys fetch-sebi" in result.output
     assert "ragsys testset from-specs" in result.output
+
+
+def test_testset_generate_saves_pending_items_to_the_chosen_path(
+    monkeypatch, tmp_path: Path, sample_pdfs: list[Path]
+) -> None:
+    from ragsys.evaluation import testset as testset_mod
+    from ragsys.generation.llm import disk_cache
+
+    seen: dict = {}
+
+    class FakeGenerator:
+        def __init__(self, llm: object, seed: int) -> None:
+            seen["seed"] = seed
+
+        async def generate(self, docs: list, n: int, mix: dict) -> list:
+            seen["n"], seen["docs"], seen["mix"] = n, len(docs), mix
+            return []
+
+    monkeypatch.setattr(testset_mod, "TestsetGenerator", FakeGenerator)
+    monkeypatch.setattr(disk_cache, "DiskCachedLLM", lambda llm, path: llm)
+    cfg, _ = spec_workspace(tmp_path, sample_pdfs)
+    out = tmp_path / "generated.jsonl"
+    result = runner.invoke(
+        app, ["testset", "generate", "--config", str(cfg), "--n", "7", "--out", str(out)]
+    )
+    assert result.exit_code == 0, result.output
+    assert seen["n"] == 7 and seen["docs"] == len(sample_pdfs)
+    assert round(sum(seen["mix"].values()), 6) == 1.0
+    assert out.exists()
+    assert f"wrote 0 pending items to {out}" in result.output
+    assert "ragsys testset review" in result.output
+
+
+def test_testset_generate_without_pdfs_names_the_directory(monkeypatch, tmp_path: Path) -> None:
+    cfg = config_file(tmp_path)
+    result = runner.invoke(app, ["testset", "generate", "--config", str(cfg)])
+    assert result.exit_code != 0
+    assert "no PDFs found" in result.output
