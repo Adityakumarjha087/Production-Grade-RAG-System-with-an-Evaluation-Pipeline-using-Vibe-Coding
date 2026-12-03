@@ -171,3 +171,21 @@ def test_registry(name: str) -> None:
 def test_recursive_rejects_bad_overlap() -> None:
     with pytest.raises(ValueError, match="overlap"):
         RecursiveChunker(100, 100)
+
+
+def test_fixed_windows_of_empty_or_blank_text_are_empty() -> None:
+    assert window_spans("", 10, 2) == []
+    assert window_spans("  \n \n", 10, 2) == []
+
+
+def test_fixed_windows_hard_cut_a_run_without_spaces() -> None:
+    assert window_spans("a" * 25, 10, 2) == [(0, 10), (8, 18), (16, 25)]
+
+
+def test_fixed_windows_are_bounded_ordered_and_cover_the_text() -> None:
+    text = " ".join(f"word{i}" for i in range(60))
+    spans = window_spans(text, 40, 10)
+    assert all(0 < e - s <= 40 for s, e in spans)
+    assert [s for s, _ in spans] == sorted({s for s, _ in spans})
+    assert spans[0][0] == 0 and spans[-1][1] == len(text)
+    assert all(text[s:e] == text[s:e].strip() for s, e in spans)
