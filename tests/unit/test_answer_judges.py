@@ -70,3 +70,40 @@ def test_make_judge_selects_backend() -> None:
 def test_make_judge_rejects_unknown_backend() -> None:
     with pytest.raises(ValueError, match="Unknown judge backend: gpt"):
         make_judge("gpt", "m", None)
+
+
+def test_ragas_evaluate_builds_one_sample_per_input_and_returns_records(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    import ragas
+    import ragas.metrics
+
+    captured: dict = {}
+
+    class FakeResult:
+        def to_pandas(self) -> FakeResult:
+            return self
+
+        def to_dict(self, orient: str) -> list[dict[str, float]]:
+            assert orient == "records"
+            return [{"faithfulness": 0.9, "answer_correctness": 0.7}]
+
+    def fake_evaluate(dataset: object, **kwargs: object) -> FakeResult:
+        captured["dataset"], captured["kwargs"] = dataset, kwargs
+        return FakeResult()
+
+    judge = RagasJudge("m")
+    monkeypatch.setattr(judge, "_llm", lambda: "llm")
+    monkeypatch.setattr(ragas, "evaluate", fake_evaluate)
+    monkeypatch.setattr(ragas.metrics, "Faithfulness", lambda llm: ("faithfulness", llm))
+    monkeypatch.setattr(
+        ragas.metrics, "AnswerCorrectness", lambda llm, weights: ("correctness", llm, weights)
+    )
+    records = judge._evaluate([sample("q1")])
+    assert records == [{"faithfulness": 0.9, "answer_correctness": 0.7}]
+    (only,) = captured["dataset"].samples
+    assert (only.user_input, only.response) == ("q1", "an answer")
+    assert only.retrieved_contexts == ["a context"] and only.reference == "a reference"
+    kwargs = captured["kwargs"]
+    assert kwargs["raise_exceptions"] is False and kwargs["show_progress"] is False
+    assert kwargs["metrics"][1] == ("correctness", "llm", [1.0, 0.0])
