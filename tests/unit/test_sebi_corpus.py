@@ -174,3 +174,30 @@ def test_sidecar_metadata_flows_into_chunks_and_citations(
 def test_enrich_without_sidecar_is_identity() -> None:
     doc = make_doc([("h1", "T"), ("p", "body")])
     assert enrich(doc, None) is doc
+
+
+def test_sidecars_skip_blank_lines_and_entries_without_a_file(tmp_path: Path) -> None:
+    pdf = tmp_path / "a.pdf"
+    lines = [
+        json.dumps({"file": "a.pdf", "title": "A", "date": "", "url": None, "sebi_id": 7}),
+        "",
+        "   ",
+        json.dumps({"title": "no file here"}),
+    ]
+    (tmp_path / "manifest.jsonl").write_text("\n".join(lines) + "\n")
+    # empty and null fields are dropped, other values become strings
+    assert load_sidecars([pdf]) == {pdf: {"title": "A", "sebi_id": "7"}}
+
+
+def test_sidecars_ignore_folders_without_a_manifest(tmp_path: Path) -> None:
+    assert load_sidecars([tmp_path / "a.pdf"]) == {}
+
+
+def test_enrich_overrides_the_title_and_merges_metadata_without_mutating() -> None:
+    doc = make_doc([("h1", "Parsed Title"), ("p", "body")])
+    out = enrich(doc, {"title": "Official", "url": "https://x/1"})
+    assert out.title == "Official" and out.metadata["url"] == "https://x/1"
+    assert doc.title != "Official" and "url" not in doc.metadata
+    assert (
+        enrich(doc, {"url": "https://x/2"}).title == doc.title
+    )  # no title in the sidecar keeps the parsed one
