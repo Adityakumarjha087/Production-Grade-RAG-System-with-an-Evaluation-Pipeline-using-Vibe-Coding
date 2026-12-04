@@ -189,3 +189,23 @@ def test_fixed_windows_are_bounded_ordered_and_cover_the_text() -> None:
     assert [s for s, _ in spans] == sorted({s for s, _ in spans})
     assert spans[0][0] == 0 and spans[-1][1] == len(text)
     assert all(text[s:e] == text[s:e].strip() for s, e in spans)
+
+
+def test_recursive_hard_cuts_a_span_once_the_separators_run_out() -> None:
+    text = "x" * 25
+    pieces = split_recursive(text, 5, 25, 8, [])  # 20 chars, no separators left
+    assert pieces == [(5, 13), (13, 21), (21, 25)]
+
+
+def test_recursive_skips_a_separator_that_never_occurs() -> None:
+    text = "alpha beta gamma delta"
+    assert split_recursive(text, 0, len(text), 12, ["\n\n", " "]) == [
+        (0, 6),
+        (6, 11),
+        (11, 17),
+        (17, 22),
+    ]
+
+
+def test_recursive_keeps_a_span_that_already_fits() -> None:
+    assert split_recursive("short text", 0, 10, 50, ["\n\n"]) == [(0, 10)]
